@@ -17,7 +17,7 @@ output "ecr_frontend_repository" {
 }
 
 output "s3_media_bucket" {
-  value = aws_s3_bucket.media.bucket
+  value = data.aws_s3_bucket.media.bucket
 }
 
 output "rds_endpoint" {

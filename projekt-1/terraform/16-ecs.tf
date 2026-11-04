@@ -1,5 +1,6 @@
 # Uruchomienie aplikacji na AWS Fargate (punkt 9) - osobny serwis dla backendu i frontendu.
 
+# Logiczny folder na serwisy, żeby mieć jedno miejsce w konsoli i jeden cluster w serwisach.
 resource "aws_ecs_cluster" "main" {
   name = "${var.project_name}-cluster"
 }
@@ -15,12 +16,15 @@ resource "aws_cloudwatch_log_group" "frontend" {
   retention_in_days = 7
 }
 
+# adresy obu alb z 15-alb.
 locals {
   backend_url  = "http://${aws_lb.backend.dns_name}"
   frontend_url = "http://${aws_lb.frontend.dns_name}"
 }
 
 # ---------- backend ----------
+# przepis na kontener backendu - obraz z ECR, port 8080, zmienne srodowiskowe (RDS, S3, Cognito), 
+# logi do CloudWatch.
 resource "aws_ecs_task_definition" "backend" {
   family                   = "${var.project_name}-backend"
   requires_compatibilities = ["FARGATE"]
@@ -32,9 +36,9 @@ resource "aws_ecs_task_definition" "backend" {
 
   container_definitions = jsonencode([
     {
-      name         = "backend"
-      image        = "${aws_ecr_repository.backend.repository_url}:${var.image_tag}"
-      essential    = true
+      name      = "backend"
+      image     = "${aws_ecr_repository.backend.repository_url}:${var.image_tag}"
+      essential = true
       portMappings = [{ containerPort = 8080, protocol = "tcp" }]
       environment = [
         { name = "SPRING_DATASOURCE_URL", value = "jdbc:postgresql://${aws_db_instance.postgres.address}:5432/${aws_db_instance.postgres.db_name}" },
@@ -44,7 +48,7 @@ resource "aws_ecs_task_definition" "backend" {
         # Pliki: docelowo "s3" (po dodaniu implementacji S3 w backendzie); do tego czasu "local"
         { name = "FILE_STORAGE_TYPE", value = "local" },
         { name = "FILE_STORAGE_DIR", value = "/tmp/files" },
-        { name = "AWS_S3_BUCKET", value = aws_s3_bucket.media.bucket },
+        { name = "AWS_S3_BUCKET", value = data.aws_s3_bucket.media.bucket },
         { name = "AWS_REGION", value = var.aws_region },
         { name = "COGNITO_USER_POOL_ID", value = aws_cognito_user_pool.users.id },
         { name = "COGNITO_CLIENT_ID", value = aws_cognito_user_pool_client.frontend.id },
@@ -61,6 +65,7 @@ resource "aws_ecs_task_definition" "backend" {
   ])
 }
 
+# utrzymanie backendu w Fargate, z load balancerem (punkt 9), w tym samym VPC co RDS i ALB,
 resource "aws_ecs_service" "backend" {
   name            = "${var.project_name}-backend"
   cluster         = aws_ecs_cluster.main.id
@@ -95,9 +100,9 @@ resource "aws_ecs_task_definition" "frontend" {
 
   container_definitions = jsonencode([
     {
-      name         = "frontend"
-      image        = "${aws_ecr_repository.frontend.repository_url}:${var.image_tag}"
-      essential    = true
+      name      = "frontend"
+      image     = "${aws_ecr_repository.frontend.repository_url}:${var.image_tag}"
+      essential = true
       portMappings = [{ containerPort = 3000, protocol = "tcp" }]
       environment = [
         { name = "PORT", value = "3000" },

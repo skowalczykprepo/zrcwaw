@@ -23,7 +23,7 @@ variable "db_username" {
 }
 
 variable "db_password" {
-  description = "Haslo bazy RDS (min. 8 znakow) - podaj w terraform.tfvars, nie commituj"
+  description = "Haslo bazy RDS (min. 8 znakow)"
   type        = string
   sensitive   = true
 }

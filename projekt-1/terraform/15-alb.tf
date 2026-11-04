@@ -1,6 +1,7 @@
 # Dwa Application Load Balancery - backend i frontend sa hostowane niezaleznie (punkt 2 i 9).
 
 # ---------- backend ----------
+# klaster AWS przyjmujący połączenia
 resource "aws_lb" "backend" {
   name               = "${var.project_name}-backend"
   load_balancer_type = "application"
@@ -8,6 +9,8 @@ resource "aws_lb" "backend" {
   subnets            = data.aws_subnets.default.ids
 }
 
+# Target group dla backendu (port 8080, health check na /actuator/health), listę adresów wypełnia ECS
+# stąd ALB wie o kontenerach, przy złym health checku pętla restartów, 503 z ALB.
 resource "aws_lb_target_group" "backend" {
   name        = "${var.project_name}-backend"
   port        = 8080
@@ -25,6 +28,7 @@ resource "aws_lb_target_group" "backend" {
   }
 }
 
+# Listener dla backendu (port 80, przekierowanie do target group backendu)
 resource "aws_lb_listener" "backend" {
   load_balancer_arn = aws_lb.backend.arn
   port              = 80

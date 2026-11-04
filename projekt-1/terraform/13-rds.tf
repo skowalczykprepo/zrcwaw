@@ -21,7 +21,7 @@ resource "aws_db_instance" "postgres" {
   vpc_security_group_ids = [aws_security_group.rds.id]
   publicly_accessible    = false
 
-  # ustawienia "studenckie": bez backupow i bez ochrony przed usunieciem, zeby destroy byl szybki
+  # robimy bez backupow i bez ochrony przed usunieciem, zeby destroy byl szybki
   skip_final_snapshot     = true
   backup_retention_period = 0
   deletion_protection     = false

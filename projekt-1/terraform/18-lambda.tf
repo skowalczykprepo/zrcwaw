@@ -35,12 +35,12 @@ resource "aws_lambda_permission" "allow_s3" {
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.media_processor.function_name
   principal     = "s3.amazonaws.com"
-  source_arn    = aws_s3_bucket.media.arn
+  source_arn    = data.aws_s3_bucket.media.arn
 }
 
 # ...a bucket wysyla zdarzenie po kazdym nowym obiekcie.
 resource "aws_s3_bucket_notification" "media_uploaded" {
-  bucket = aws_s3_bucket.media.id
+  bucket = data.aws_s3_bucket.media.id
 
   lambda_function {
     lambda_function_arn = aws_lambda_function.media_processor.arn
