@@ -52,6 +52,7 @@ public class FileController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "file not found"));
         Resource resource = storage.load(meta.getId());
         return ResponseEntity.ok()
+                .contentLength(meta.getSize())
                 .contentType(MediaType.parseMediaType(meta.getContentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + meta.getOriginalName() + "\"")
                 .body(resource);

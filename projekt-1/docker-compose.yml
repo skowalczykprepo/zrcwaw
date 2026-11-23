@@ -1,6 +1,16 @@
-# Lokalne uruchomienie calosci: baza + backend + frontend
-# docker compose up --build
+# Lokalne srodowisko = lustro infrastruktury AWS z terraform/:
+#   db       -> RDS PostgreSQL          (13-rds.tf)
+#   s3       -> S3                      (12-s3.tf)      RustFS: API zgodne z S3, bucket "chat-media"
+#   cognito  -> Cognito                 (14-cognito.tf) emulator cognito-local; cognito-init tworzy pule i klienta
+#   backend  -> serwis Fargate backend  (16-ecs.tf)     ten sam obraz, inne zmienne srodowiskowe
+#   frontend -> serwis Fargate frontend (16-ecs.tf)
+#   healthchecki = te same sciezki, ktore sprawdzaja target groups ALB (15-alb.tf)
+# Bez odpowiednika: Lambda (18-lambda.tf).
+#
+# Uruchomienie: docker compose up --build        Reset wszystkiego (konta, pliki, baza): docker compose down -v
 services:
+
+  # ---------- RDS ----------
   db:
     image: postgres:16-alpine
     environment:
@@ -17,33 +27,134 @@ services:
       timeout: 3s
       retries: 10
 
+  # ---------- S3 ----------
+  # RustFS = otwarty serwer zgodny z API S3 (nastepca MinIO, ktorego obrazy znikly z Docker Huba we wrzesniu 2026)
+  s3:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: rustfs
+      RUSTFS_SECRET_KEY: rustfs-secret-12345
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "9000:9000"   # API S3
+      - "9001:9001"   # konsola WWW (login: rustfs / rustfs-secret-12345) - podglad bucketa jak w konsoli AWS
+    volumes:
+      - s3-data:/data
+
+  # tworzy bucket ta sama komenda AWS CLI, ktora dzialalaby na prawdziwym S3 (odpowiednik 12-s3.tf)
+  s3-init:
+    image: amazon/aws-cli:latest
+    depends_on:
+      - s3
+    environment:
+      AWS_ACCESS_KEY_ID: rustfs
+      AWS_SECRET_ACCESS_KEY: rustfs-secret-12345
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "Czekam na S3..." &&
+        until aws --endpoint-url http://s3:9000 s3 ls >/dev/null 2>&1; do sleep 1; done &&
+        (aws --endpoint-url http://s3:9000 s3api head-bucket --bucket chat-media >/dev/null 2>&1 ||
+         aws --endpoint-url http://s3:9000 s3 mb s3://chat-media) &&
+        echo "bucket chat-media gotowy"
+
+  # ---------- Cognito ----------
+  cognito:
+    image: jagregory/cognito-local:latest
+    ports:
+      - "9229:9229"   # przegladarka loguje sie tu bezposrednio (jak do cognito-idp.us-east-1.amazonaws.com)
+    volumes:
+      - cognito-data:/app/.cognito
+      # issuer tokenow ("iss") musi byc taki, jaki backend sprawdza (COGNITO_ISSUER_BASE); bez tego pliku
+      # emulator wstawia http://0.0.0.0:9229 (adres, na ktorym nasluchuje w kontenerze) i backend odrzuca tokeny
+      # (bez :ro - emulator otwiera ten plik w trybie zapisu, choc go nie zmienia)
+      - ./local/cognito-config.json:/app/.cognito/config.json
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:9229/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # tworzy pule i klienta (odpowiednik 14-cognito.tf); ID zapisuje w wolumenie cognito-data
+  cognito-init:
+    image: amazon/aws-cli:latest
+    depends_on:
+      cognito:
+        condition: service_healthy
+    volumes:
+      - cognito-data:/shared
+      - ./local/cognito-init.sh:/init.sh:ro
+    entrypoint: ["/bin/sh", "/init.sh"]
+
+  # ---------- Fargate: backend ----------
   backend:
     build: ./backend
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/chat
       SPRING_DATASOURCE_USERNAME: chat
       SPRING_DATASOURCE_PASSWORD: chat
-      FILE_STORAGE_TYPE: local
-      FILE_STORAGE_DIR: /data/files
       CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:5173
+      # Cognito: tokeny wystawia emulator widziany z przegladarki jako localhost:9229,
+      # klucze publiczne backend pobiera przez siec Dockera (cognito:9229)
+      AUTH_MODE: cognito
+      COGNITO_ISSUER_BASE: http://localhost:9229
+      COGNITO_JWKS_BASE: http://cognito:9229
+      COGNITO_CONFIG_FILE: /shared/cognito.properties
+      # S3 -> RustFS (ten sam kod co dla AWS S3; rozni sie tylko endpoint i klucze)
+      FILE_STORAGE_TYPE: s3
+      AWS_S3_BUCKET: chat-media
+      AWS_S3_ENDPOINT: http://s3:9000
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: rustfs
+      AWS_SECRET_ACCESS_KEY: rustfs-secret-12345
     ports:
       - "8080:8080"
     volumes:
-      - file-data:/data/files
+      - cognito-data:/shared:ro
     depends_on:
       db:
         condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+      cognito-init:
+        condition: service_completed_successfully
+    healthcheck:
+      # ta sama sciezka, ktora sprawdza target group ALB; obraz JRE nie ma curl, wiec czysty bash
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
 
+  # ---------- Fargate: frontend ----------
   frontend:
     build: ./frontend
     environment:
-      # adres backendu widziany z PRZEGLADARKI (nie z kontenera), dlatego localhost
+      # adresy widziane z PRZEGLADARKI (nie z kontenera), dlatego localhost
       API_BASE_URL: http://localhost:8080
+      AUTH_MODE: cognito
+      COGNITO_ENDPOINT: http://localhost:9229
+      COGNITO_AUTH_FLOW: USER_PASSWORD_AUTH   # emulator nie obsluguje SRP; w AWS: USER_SRP_AUTH
+      COGNITO_CONFIG_FILE: /shared/cognito.json
     ports:
       - "3000:3000"
+    volumes:
+      - cognito-data:/shared:ro
     depends_on:
-      - backend
+      cognito-init:
+        condition: service_completed_successfully
+      backend:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
 volumes:
   db-data:
-  file-data:
+  s3-data:
+  cognito-data:

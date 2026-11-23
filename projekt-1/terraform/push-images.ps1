@@ -9,10 +9,28 @@ $ErrorActionPreference = "Stop"
 
 $region    = "us-east-1"
 $accountId = (aws sts get-caller-identity --query Account --output text)
-$registry  = "$accountId.dkr.ecr.$region.amazonaws.com"
+if (-not $accountId -or $accountId -notmatch '^\d{12}$') {
+    throw "Nie udalo sie pobrac numeru konta - czy sesja Learner Lab jest aktywna, a klucze w ~/.aws/credentials aktualne?"
+}
+$registry = "$accountId.dkr.ecr.$region.amazonaws.com"
+
+# Haslo tymczasowe do ECR (wazne 12 h). Pobierane do zmiennej i przekazywane bezposrednio,
+# bo potok `| docker login --password-stdin` w Windows PowerShell potrafi zepsuc token (400 Bad Request).
+$password = (aws ecr get-login-password --region $region | Out-String).Trim()
+if (-not $password) {
+    throw "aws ecr get-login-password nie zwrocil hasla - sprawdz klucze w ~/.aws/credentials."
+}
 
 Write-Host "Logowanie do ECR: $registry"
-aws ecr get-login-password --region $region | docker login --username AWS --password-stdin $registry
+# docker wypisuje na stderr ostrzezenie o --password; w Windows PowerShell przy ErrorActionPreference=Stop
+# to ostrzezenie przerwaloby skrypt, dlatego na czas logowania wylaczamy zatrzymywanie na bledach
+$ErrorActionPreference = "Continue"
+docker login --username AWS --password $password $registry
+$loginExit = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
+if ($loginExit -ne 0) {
+    throw "docker login do ECR nie powiodl sie (kod $loginExit)."
+}
 
 $projectDir = Resolve-Path (Join-Path $PSScriptRoot "..")
 
@@ -20,9 +38,12 @@ foreach ($module in @("backend", "frontend")) {
     $image = "$registry/zrcwaw-chat-${module}:$Tag"
     Write-Host "Buduje $module -> $image"
     docker build --platform linux/amd64 -t $image (Join-Path $projectDir $module)
+    if ($LASTEXITCODE -ne 0) { throw "docker build $module nie powiodl sie." }
     docker push $image
+    if ($LASTEXITCODE -ne 0) { throw "docker push $module nie powiodl sie." }
 }
 
+Write-Host ""
 Write-Host "Gotowe. Jesli serwisy ECS juz dzialaja, wymus nowe wdrozenie:"
 Write-Host "  aws ecs update-service --cluster zrcwaw-chat-cluster --service zrcwaw-chat-backend  --force-new-deployment"
 Write-Host "  aws ecs update-service --cluster zrcwaw-chat-cluster --service zrcwaw-chat-frontend --force-new-deployment"

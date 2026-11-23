@@ -11,6 +11,7 @@ resource "aws_cloudwatch_log_group" "lambda" {
   retention_in_days = 7
 }
 
+
 resource "aws_lambda_function" "media_processor" {
   function_name    = "${var.project_name}-media-processor"
   role             = data.aws_iam_role.lab.arn

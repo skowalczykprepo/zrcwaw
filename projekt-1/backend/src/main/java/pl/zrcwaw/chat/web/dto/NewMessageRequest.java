@@ -1,4 +1,5 @@
 package pl.zrcwaw.chat.web.dto;
 
-public record NewMessageRequest(String username, String content, String fileId) {
+/** Autor NIE jest czescia zadania - backend bierze go z tokenu JWT / naglowka (CurrentUserService). */
+public record NewMessageRequest(String content, String fileId) {
 }

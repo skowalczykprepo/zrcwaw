@@ -12,7 +12,8 @@ public class Message {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 64)
+    /** Autor: e-mail z tokenu Cognito (tryb cognito) albo nick z naglowka X-Username (tryb none). */
+    @Column(nullable = false, length = 320)
     private String username;
 
     @Column(nullable = false, length = 2000)
@@ -22,6 +23,7 @@ public class Message {
     @Column(length = 36)
     private String fileId;
 
+    /** Licznik polubien (kopia liczby wierszy w message_likes - zeby nie liczyc przy kazdym odczycie). */
     @Column(nullable = false)
     private int likes;
 
@@ -39,8 +41,8 @@ public class Message {
         this.createdAt = Instant.now();
     }
 
-    public void like() {
-        this.likes++;
+    public void setLikes(int likes) {
+        this.likes = Math.max(0, likes);
     }
 
     public Long getId() {

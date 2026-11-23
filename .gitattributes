@@ -1,0 +1,5 @@
+# Skrypty uruchamiane w kontenerach Linux musza miec koncowki LF - nawet po checkout na Windows
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.py text eol=lf

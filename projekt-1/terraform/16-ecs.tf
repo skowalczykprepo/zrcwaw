@@ -1,6 +1,5 @@
 # Uruchomienie aplikacji na AWS Fargate (punkt 9) - osobny serwis dla backendu i frontendu.
 
-# Logiczny folder na serwisy, żeby mieć jedno miejsce w konsoli i jeden cluster w serwisach.
 resource "aws_ecs_cluster" "main" {
   name = "${var.project_name}-cluster"
 }
@@ -16,15 +15,12 @@ resource "aws_cloudwatch_log_group" "frontend" {
   retention_in_days = 7
 }
 
-# adresy obu alb z 15-alb.
 locals {
   backend_url  = "http://${aws_lb.backend.dns_name}"
   frontend_url = "http://${aws_lb.frontend.dns_name}"
 }
 
 # ---------- backend ----------
-# przepis na kontener backendu - obraz z ECR, port 8080, zmienne srodowiskowe (RDS, S3, Cognito), 
-# logi do CloudWatch.
 resource "aws_ecs_task_definition" "backend" {
   family                   = "${var.project_name}-backend"
   requires_compatibilities = ["FARGATE"]
@@ -45,9 +41,10 @@ resource "aws_ecs_task_definition" "backend" {
         { name = "SPRING_DATASOURCE_USERNAME", value = var.db_username },
         { name = "SPRING_DATASOURCE_PASSWORD", value = var.db_password },
         { name = "CORS_ALLOWED_ORIGINS", value = local.frontend_url },
-        # Pliki: docelowo "s3" (po dodaniu implementacji S3 w backendzie); do tego czasu "local"
-        { name = "FILE_STORAGE_TYPE", value = "local" },
-        { name = "FILE_STORAGE_DIR", value = "/tmp/files" },
+        # Uwierzytelnianie: backend wymaga tokenu JWT z Cognito (punkt 6)
+        { name = "AUTH_MODE", value = "cognito" },
+        # Pliki w S3 (punkt 7); kazdy upload wyzwala Lambde (punkt 11)
+        { name = "FILE_STORAGE_TYPE", value = "s3" },
         { name = "AWS_S3_BUCKET", value = data.aws_s3_bucket.media.bucket },
         { name = "AWS_REGION", value = var.aws_region },
         { name = "COGNITO_USER_POOL_ID", value = aws_cognito_user_pool.users.id },
@@ -65,7 +62,6 @@ resource "aws_ecs_task_definition" "backend" {
   ])
 }
 
-# utrzymanie backendu w Fargate, z load balancerem (punkt 9), w tym samym VPC co RDS i ALB,
 resource "aws_ecs_service" "backend" {
   name            = "${var.project_name}-backend"
   cluster         = aws_ecs_cluster.main.id
@@ -108,6 +104,8 @@ resource "aws_ecs_task_definition" "frontend" {
         { name = "PORT", value = "3000" },
         # adres backendu widziany z przegladarki uzytkownika
         { name = "API_BASE_URL", value = local.backend_url },
+        # Ekran rejestracji/logowania Cognito zamiast nicku
+        { name = "AUTH_MODE", value = "cognito" },
         { name = "COGNITO_USER_POOL_ID", value = aws_cognito_user_pool.users.id },
         { name = "COGNITO_CLIENT_ID", value = aws_cognito_user_pool_client.frontend.id },
         { name = "COGNITO_REGION", value = var.aws_region },

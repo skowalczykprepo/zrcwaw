@@ -1,23 +1,41 @@
 package pl.zrcwaw.chat.config;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.CorsRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * CORS: frontend dziala pod innym adresem niz backend (lokalnie :3000 vs :8080, w chmurze dwa rozne ALB),
+ * wiec przegladarka wymaga jawnej zgody backendu na zadania z adresu frontendu.
+ * Zdefiniowane jako bean CorsConfigurationSource, bo z tego korzysta filtr CORS w Spring Security.
+ */
 @Configuration
-public class WebConfig implements WebMvcConfigurer {
+public class WebConfig {
 
-    private final String[] allowedOrigins;
+    private final List<String> allowedOrigins;
 
     public WebConfig(@Value("${app.cors.allowed-origins}") String allowedOrigins) {
-        this.allowedOrigins = allowedOrigins.split("\\s*,\\s*");
+        this.allowedOrigins = Arrays.asList(allowedOrigins.split("\\s*,\\s*"));
     }
 
-    @Override
-    public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/**")
-                .allowedOrigins(allowedOrigins)
-                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS");
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOrigins(allowedOrigins);
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of("*"));
+        // powod odrzucenia tokenu (np. zly issuer) Spring wpisuje w WWW-Authenticate; frontend pokaze go zamiast ogolnego "401"
+        config.setExposedHeaders(List.of("WWW-Authenticate"));
+        config.setMaxAge(3600L);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", config);
+        return source;
     }
 }

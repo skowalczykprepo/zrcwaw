@@ -1,10 +1,42 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { AUTH_MODE, currentEmail, getNick, setNick, signOut } from './auth.js';
+import AuthScreen from './AuthScreen.jsx';
 
 const POLL_INTERVAL_MS = 3000;
 
 export default function App() {
-  const [username, setUsername] = useState(() => localStorage.getItem('username') || `User${Math.floor(Math.random() * 1000)}`);
+  // tryb cognito: null = sprawdzanie sesji, false = niezalogowany, string = e-mail zalogowanego
+  const [cognitoUser, setCognitoUser] = useState(AUTH_MODE === 'cognito' ? null : false);
+
+  useEffect(() => {
+    if (AUTH_MODE === 'cognito') {
+      currentEmail().then((email) => setCognitoUser(email || false));
+    }
+  }, []);
+
+  if (AUTH_MODE === 'cognito') {
+    if (cognitoUser === null) return <main className="chat"><p className="empty">Sprawdzanie sesji…</p></main>;
+    if (cognitoUser === false) {
+      return <AuthScreen onSignedIn={() => currentEmail().then((email) => setCognitoUser(email || false))} />;
+    }
+    return (
+      <Chat
+        username={cognitoUser}
+        onLogout={() => {
+          signOut();
+          setCognitoUser(false);
+        }}
+      />
+    );
+  }
+
+  return <Chat />;
+}
+
+/** Wlasciwy czat. W trybie none ma edytowalny nick; w trybie cognito dostaje username i przycisk wylogowania. */
+function Chat({ username: fixedUsername, onLogout }) {
+  const [nick, setNickState] = useState(fixedUsername || getNick());
   const [messages, setMessages] = useState([]);
   const [content, setContent] = useState('');
   const [file, setFile] = useState(null);
@@ -14,9 +46,11 @@ export default function App() {
   const fileInputRef = useRef(null);
   const lastTimestampRef = useRef(new Date(0).toISOString());
 
+  const username = fixedUsername || nick;
+
   useEffect(() => {
-    localStorage.setItem('username', username);
-  }, [username]);
+    if (!fixedUsername) setNick(nick);
+  }, [nick, fixedUsername]);
 
   // Dopisuje nowe wiadomosci (bez duplikatow) i zapamietuje znacznik czasu ostatniej.
   function appendMessages(fresh) {
@@ -63,7 +97,7 @@ export default function App() {
         const uploaded = await api.uploadFile(file);
         fileId = uploaded.id;
       }
-      const created = await api.sendMessage(username.trim(), content.trim() || file.name, fileId);
+      const created = await api.sendMessage(content.trim() || file.name, fileId);
       appendMessages([created]);
       setContent('');
       setFile(null);
@@ -77,7 +111,7 @@ export default function App() {
 
   async function handleLike(id) {
     try {
-      const updated = await api.likeMessage(id);
+      const updated = await api.toggleLike(id);
       setMessages((prev) => prev.map((m) => (m.id === id ? updated : m)));
     } catch (e) {
       setError(e.message);
@@ -88,10 +122,19 @@ export default function App() {
     <main className="chat">
       <header>
         <h1>Chat</h1>
-        <label>
-          Nick
-          <input value={username} onChange={(e) => setUsername(e.target.value)} maxLength={64} />
-        </label>
+        {fixedUsername ? (
+          <div className="user">
+            <span>{fixedUsername}</span>
+            <button type="button" className="link" onClick={onLogout}>
+              Wyloguj
+            </button>
+          </div>
+        ) : (
+          <label>
+            Nick
+            <input value={nick} onChange={(e) => setNickState(e.target.value)} maxLength={64} />
+          </label>
+        )}
       </header>
 
       <section className="messages" ref={listRef}>
@@ -104,8 +147,13 @@ export default function App() {
             </div>
             <p>{m.content}</p>
             {m.fileId && <Attachment id={m.fileId} />}
-            <button type="button" className="like" onClick={() => handleLike(m.id)}>
-              ♥ {m.likes}
+            <button
+              type="button"
+              className={m.likedByMe ? 'like liked' : 'like'}
+              onClick={() => handleLike(m.id)}
+              title={m.likedByMe ? 'Cofnij polubienie' : 'Polub'}
+            >
+              {m.likedByMe ? '♥' : '♡'} {m.likes}
             </button>
           </article>
         ))}
