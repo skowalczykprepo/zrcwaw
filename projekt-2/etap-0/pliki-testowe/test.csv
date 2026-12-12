@@ -1,0 +1,11 @@
+id,produkt,kategoria,cena,ilosc,data
+1,Laptop,elektronika,3999.99,2,2026-12-02
+2,Mysz,elektronika,89.5,10,2026-12-03
+3,Biurko,meble,749,3,2026-12-04
+4,Krzeslo,meble,399,6,2026-12-05
+5,Kawa,spozywcze,39.9,25,2026-12-06
+6,Herbata,spozywcze,19.9,30,2026-12-07
+7,Monitor,elektronika,1199,4,2026-12-08
+8,Lampa,meble,149,8,2026-12-09
+9,Woda,spozywcze,2.5,120,2026-12-01
+10,Klawiatura,elektronika,249,7,2026-12-02
