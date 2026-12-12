@@ -1,7 +1,8 @@
 ﻿param(
     [string]$Region = "us-east-1",
     [switch]$SkipNat,
-    [switch]$SkipEc2
+    [switch]$SkipEc2,
+    [string]$Only = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -33,14 +34,14 @@ $Ctx = @{}
 $TotalClock = [Diagnostics.Stopwatch]::StartNew()
 
 function CallAws {
-    $errFile = Join-Path $Work "stderr.txt"
     $ErrorActionPreference = "Continue"
-    $out = & $AwsExe @args --output json 2> $errFile
+    $all = & $AwsExe @args --output json 2>&1
     $code = $LASTEXITCODE
     $ErrorActionPreference = "Stop"
+    $errLines = @($all | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { $_.Exception.Message })
+    $out = @($all | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
     if ($code -ne 0) {
-        $msg = ""
-        if (Test-Path $errFile) { $msg = (Get-Content $errFile | Out-String).Trim() }
+        $msg = (($errLines -join " ") -replace "\s+", " ").Trim()
         throw ("aws " + ($args[0..1] -join " ") + ": " + $msg)
     }
     $text = ($out | Out-String).Trim()
@@ -85,6 +86,7 @@ function Wait-Until([int]$TimeoutSec, [int]$EverySec, [scriptblock]$Check, [stri
 }
 
 function Step([string]$Name, [scriptblock]$Body) {
+    if ($Only -and $Name -notlike "*$Only*" -and $Name -notlike "Srodowisko*") { return }
     Write-Host ""
     Write-Host ">>> $Name" -ForegroundColor Cyan
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -137,9 +139,9 @@ function Wait-Sfn([string]$ExecArn, [int]$Limit) {
     return $d
 }
 
-function Get-HttpCode([string]$Url) {
+function Get-HttpCode([string]$Url, [hashtable]$Headers = @{}) {
     try {
-        return [int](Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 15).StatusCode
+        return [int](Invoke-WebRequest -Uri $Url -Headers $Headers -UseBasicParsing -TimeoutSec 15).StatusCode
     } catch {
         if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode }
         return 0
@@ -633,26 +635,51 @@ try {
     }
 
     Step "API Gateway: HTTP API + autoryzator JWT (Cognito) + throttling" {
+        $pool = CallAws cognito-idp create-user-pool --pool-name "$Prefix-pula"
+        $Ctx.PoolId = $pool.UserPool.Id
+        Defer "Cognito: pula uzytkownikow" { $null = CallAws cognito-idp delete-user-pool --user-pool-id $Ctx.PoolId }
+        $client = CallAws cognito-idp create-user-pool-client --user-pool-id $Ctx.PoolId --client-name "$Prefix-klient" --explicit-auth-flows ALLOW_USER_PASSWORD_AUTH ALLOW_REFRESH_TOKEN_AUTH
+        $clientId = $client.UserPoolClient.ClientId
+        $password = "Etap0-Test-$Stamp!a"
+        $null = CallAws cognito-idp admin-create-user --user-pool-id $Ctx.PoolId --username tester --message-action SUPPRESS
+        $null = CallAws cognito-idp admin-set-user-password --user-pool-id $Ctx.PoolId --username tester --password $password --permanent
+        $ap = Write-Json "auth-parameters.json" @{ USERNAME = "tester"; PASSWORD = $password }
+        $tok = CallAws cognito-idp initiate-auth --auth-flow USER_PASSWORD_AUTH --client-id $clientId --auth-parameters $ap
+        $idToken = $tok.AuthenticationResult.IdToken
+        if (-not $idToken) { throw "Cognito nie zwrocilo tokena" }
+
         $api = CallAws apigatewayv2 create-api --name "$Prefix-api" --protocol-type HTTP
         $Ctx.ApiId = $api.ApiId
         $endpoint = $api.ApiEndpoint
         Defer "API Gateway: HTTP API" { $null = CallAws apigatewayv2 delete-api --api-id $Ctx.ApiId }
-        $jwt = Write-Json "jwt.json" @{ Audience = @("etap0-klient"); Issuer = "https://cognito-idp.$Region.amazonaws.com/${Region}_EtapZero" }
+        $jwt = Write-Json "jwt.json" @{ Audience = @($clientId); Issuer = "https://cognito-idp.$Region.amazonaws.com/$($Ctx.PoolId)" }
         $auth = CallAws apigatewayv2 create-authorizer --api-id $Ctx.ApiId --authorizer-type JWT --identity-source '$request.header.Authorization' --name cognito --jwt-configuration $jwt
         $integ = CallAws apigatewayv2 create-integration --api-id $Ctx.ApiId --integration-type HTTP_PROXY --integration-method GET --integration-uri https://example.com --payload-format-version 1.0
         $null = CallAws apigatewayv2 create-route --api-id $Ctx.ApiId --route-key "GET /publiczny" --target "integrations/$($integ.IntegrationId)"
         $null = CallAws apigatewayv2 create-route --api-id $Ctx.ApiId --route-key "GET /chroniony" --authorization-type JWT --authorizer-id $auth.AuthorizerId --target "integrations/$($integ.IntegrationId)"
-        $rs = Write-Json "route-settings.json" @{ ThrottlingBurstLimit = 10; ThrottlingRateLimit = 5 }
+        $rs = Write-Json "route-settings.json" @{ ThrottlingBurstLimit = 2; ThrottlingRateLimit = 1 }
         $null = CallAws apigatewayv2 create-stage --api-id $Ctx.ApiId --stage-name '$default' --auto-deploy --default-route-settings $rs
-        $pub = 0; $prot = 0
+
+        $bearer = @{ Authorization = "Bearer $idToken" }
+        $pub = 0; $noTok = 0; $withTok = 0
         for ($i = 0; $i -lt 12; $i++) {
             $pub = Get-HttpCode "$endpoint/publiczny"
-            $prot = Get-HttpCode "$endpoint/chroniony"
-            if ($prot -eq 401 -and $pub -ne 0 -and $pub -ne 404) { break }
-            Start-Sleep -Seconds 5
+            Start-Sleep -Seconds 2
+            $noTok = Get-HttpCode "$endpoint/chroniony"
+            Start-Sleep -Seconds 2
+            $withTok = Get-HttpCode "$endpoint/chroniony" $bearer
+            if ($noTok -eq 401 -and $withTok -eq 200) { break }
+            Start-Sleep -Seconds 3
         }
-        if ($prot -ne 401) { throw "Trasa chroniona zwrocila $prot zamiast 401 (publiczna: $pub)" }
-        "trasa publiczna: HTTP $pub, chroniona bez tokena: HTTP $prot, limit 5 zapytan/s (burst 10)"
+        if ($noTok -ne 401) { throw "Trasa chroniona bez tokena zwrocila $noTok zamiast 401" }
+        if ($withTok -ne 200) { throw "Trasa chroniona z tokenem Cognito zwrocila $withTok zamiast 200" }
+
+        Start-Sleep -Seconds 3
+        $codes = @()
+        for ($i = 0; $i -lt 15; $i++) { $codes += Get-HttpCode "$endpoint/publiczny" }
+        $throttled = @($codes | Where-Object { $_ -eq 429 }).Count
+        if ($throttled -eq 0) { throw "Throttling nie zadzialal: 15 szybkich zapytan bez zadnego 429 (kody: $($codes -join ','))" }
+        "publiczna: HTTP $pub | chroniona bez tokena: HTTP $noTok | z tokenem Cognito: HTTP $withTok | throttling (1/s, burst 2): $throttled z 15 szybkich zapytan odrzuconych kodem 429"
     }
 
     Step "API Gateway: VPC Link (wynik)" {
@@ -820,10 +847,12 @@ finally {
         [void]$lines.Add("DO RECZNEGO USUNIECIA:")
         foreach ($l in $Leftovers) { [void]$lines.Add("  - $l") }
     } else {
-        [void]$lines.Add("Sprzatanie: wszystkie zasoby testowe usuniete (klucz KMS czeka 7 dni na usuniecie - tak dziala KMS).")
+        $kmsNote = if ($Ctx.KmsKeyId) { " (klucz KMS czeka 7 dni na usuniecie - tak dziala KMS)" } else { "" }
+        [void]$lines.Add("Sprzatanie: wszystkie zasoby testowe usuniete$kmsNote.")
     }
     $report = $lines -join [Environment]::NewLine
-    $reportPath = Join-Path $ScriptDir "etap0-wynik.txt"
+    $reportName = if ($Only) { "etap0-wynik-czesciowy.txt" } else { "etap0-wynik.txt" }
+    $reportPath = Join-Path $ScriptDir $reportName
     [IO.File]::WriteAllText($reportPath, $report, $Utf8NoBom)
 
     Write-Host ""
