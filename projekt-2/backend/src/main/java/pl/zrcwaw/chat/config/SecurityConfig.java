@@ -42,6 +42,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()          // preflight CORS
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()  // health check ALB
                         .requestMatchers(HttpMethod.GET, "/api/files/*").permitAll()     // <img src=...> nie wysyla naglowka Authorization; id pliku = losowy UUID
+                        .requestMatchers("/error").permitAll()                           // strona bledu Springa - bez tego np. 404 zamienia sie w 401
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.decoder(jwtDecoder)));
         return http.build();

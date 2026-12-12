@@ -31,7 +31,7 @@ public class WebConfig {
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         // powod odrzucenia tokenu (np. zly issuer) Spring wpisuje w WWW-Authenticate; frontend pokaze go zamiast ogolnego "401"
-        config.setExposedHeaders(List.of("WWW-Authenticate"));
+        config.setExposedHeaders(List.of("WWW-Authenticate", InstanceIdFilter.HEADER));
         config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

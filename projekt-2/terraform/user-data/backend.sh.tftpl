@@ -1,0 +1,45 @@
+#!/bin/bash
+# Start instancji backendu: Docker -> haslo z Secrets Manager -> obraz z ECR -> kontener.
+# Przebieg mozna podejrzec na instancji w /var/log/user-data.log.
+set -euo pipefail
+exec > >(tee -a /var/log/user-data.log) 2>&1
+
+dnf install -y docker
+systemctl enable --now docker
+
+TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+INSTANCE_ID=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+
+DB_PASSWORD=$(aws secretsmanager get-secret-value --region ${region} --secret-id ${secret_arn} \
+  --query SecretString --output text | python3 -c 'import json, sys; print(json.load(sys.stdin)["password"])')
+
+install -d -m 700 /etc/zrcwaw
+cat > /etc/zrcwaw/backend.env <<ENV
+INSTANCE_ID=$INSTANCE_ID
+SPRING_DATASOURCE_URL=${db_url}
+SPRING_DATASOURCE_USERNAME=${db_username}
+SPRING_DATASOURCE_PASSWORD=$DB_PASSWORD
+AUTH_MODE=cognito
+AWS_REGION=${region}
+COGNITO_USER_POOL_ID=${user_pool_id}
+COGNITO_CLIENT_ID=${client_id}
+FILE_STORAGE_TYPE=s3
+AWS_S3_BUCKET=${media_bucket}
+CORS_ALLOWED_ORIGINS=${allowed_origin}
+ENV
+chmod 600 /etc/zrcwaw/backend.env
+
+# obraz moze jeszcze nie byc wypchniety do ECR - ponawiaj do skutku
+until aws ecr get-login-password --region ${region} | docker login --username AWS --password-stdin ${registry} \
+  && docker pull ${image}; do
+  echo "Obraz ${image} niedostepny - ponowna proba za 20 s"
+  sleep 20
+done
+
+docker run -d --name backend --restart unless-stopped -p 8080:8080 \
+  --env-file /etc/zrcwaw/backend.env \
+  --log-driver awslogs \
+  --log-opt awslogs-region=${region} \
+  --log-opt awslogs-group=${log_group} \
+  --log-opt awslogs-stream=$INSTANCE_ID \
+  ${image}

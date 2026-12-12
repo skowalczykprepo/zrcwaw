@@ -32,3 +32,6 @@ terraform/crash.log
 Thumbs.db
 
 etap-0/tmp/
+
+# --- pliki robocze skryptow weryfikacyjnych ---
+terraform/.verify-tmp/

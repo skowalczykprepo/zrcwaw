@@ -1,8 +1,8 @@
-# Baza danych PostgreSQL w RDS (punkt 8).
+# Baza danych PostgreSQL w RDS - w prywatnych podsieciach bazy, dostepna tylko z backendu.
 
 resource "aws_db_subnet_group" "main" {
   name       = "${var.project_name}-db"
-  subnet_ids = data.aws_subnets.default.ids
+  subnet_ids = aws_subnet.db[*].id
 }
 
 resource "aws_db_instance" "postgres" {
@@ -15,13 +15,13 @@ resource "aws_db_instance" "postgres" {
 
   db_name  = "chat"
   username = var.db_username
-  password = var.db_password
+  password = random_password.db.result
 
   db_subnet_group_name   = aws_db_subnet_group.main.name
   vpc_security_group_ids = [aws_security_group.rds.id]
   publicly_accessible    = false
 
-  # robimy bez backupow i bez ochrony przed usunieciem, zeby destroy byl szybki
+  # bez backupow i bez ochrony przed usunieciem, zeby destroy byl szybki
   skip_final_snapshot     = true
   backup_retention_period = 0
   deletion_protection     = false

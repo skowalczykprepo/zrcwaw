@@ -1,4 +1,4 @@
-# AWS Lambda (punkt 11): funkcja uruchamiana automatycznie po wgraniu pliku do S3.
+# AWS Lambda (z Projektu 1): funkcja uruchamiana automatycznie po wgraniu pliku do bucketu czatu.
 
 data "archive_file" "media_processor" {
   type        = "zip"

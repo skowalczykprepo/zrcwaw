@@ -1,4 +1,4 @@
-# Bucket na pliki multimedialne (punkt 7).
+# Bucket na pliki multimedialne czatu (z Projektu 1).
 #
 # UWAGA - obejscie ograniczenia Learner Lab:
 # zasob "aws_s3_bucket" po utworzeniu bucketa odczytuje jego konfiguracje object lock

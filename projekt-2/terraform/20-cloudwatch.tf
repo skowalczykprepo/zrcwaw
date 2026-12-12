@@ -1,4 +1,4 @@
-# Monitoring (punkt 10): metryka czasu odpowiedzi backendu, alarm i powiadomienie e-mail.
+# Monitoring: czas odpowiedzi backendu (ALB), alarmy z powiadomieniem e-mail, dashboard.
 
 # Temat SNS + subskrypcja e-mail. UWAGA: po pierwszym apply AWS wysle mail
 # "Subscription Confirmation" - trzeba kliknac link, inaczej powiadomienia nie dojda.
@@ -28,7 +28,7 @@ resource "aws_cloudwatch_metric_alarm" "backend_response_time" {
   treat_missing_data  = "notBreaching"
 
   dimensions = {
-    LoadBalancer = aws_lb.backend.arn_suffix
+    LoadBalancer = aws_lb.main.arn_suffix
     TargetGroup  = aws_lb_target_group.backend.arn_suffix
   }
 
@@ -49,14 +49,18 @@ resource "aws_cloudwatch_metric_alarm" "backend_5xx" {
   treat_missing_data  = "notBreaching"
 
   dimensions = {
-    LoadBalancer = aws_lb.backend.arn_suffix
+    LoadBalancer = aws_lb.main.arn_suffix
     TargetGroup  = aws_lb_target_group.backend.arn_suffix
   }
 
   alarm_actions = [aws_sns_topic.alerts.arn]
 }
 
-# Dashboard z najwazniejszymi metrykami.
+# Dashboard: API Gateway, ALB (backend) i Auto Scaling backendu.
+locals {
+  backend_tg_dims = ["LoadBalancer", aws_lb.main.arn_suffix, "TargetGroup", aws_lb_target_group.backend.arn_suffix]
+}
+
 resource "aws_cloudwatch_dashboard" "main" {
   dashboard_name = "${var.project_name}-dashboard"
 
@@ -69,12 +73,14 @@ resource "aws_cloudwatch_dashboard" "main" {
         width  = 12
         height = 6
         properties = {
-          title  = "Czas odpowiedzi backendu (s)"
+          title  = "API Gateway: zapytania i bledy"
           region = var.aws_region
-          stat   = "Average"
+          stat   = "Sum"
           period = 60
           metrics = [
-            ["AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", aws_lb.backend.arn_suffix, "TargetGroup", aws_lb_target_group.backend.arn_suffix]
+            ["AWS/ApiGateway", "Count", "ApiId", aws_apigatewayv2_api.main.id, "Stage", "$default"],
+            ["AWS/ApiGateway", "4xx", "ApiId", aws_apigatewayv2_api.main.id, "Stage", "$default"],
+            ["AWS/ApiGateway", "5xx", "ApiId", aws_apigatewayv2_api.main.id, "Stage", "$default"]
           ]
         }
       },
@@ -85,13 +91,11 @@ resource "aws_cloudwatch_dashboard" "main" {
         width  = 12
         height = 6
         properties = {
-          title  = "Liczba zadan do backendu"
-          region = var.aws_region
-          stat   = "Sum"
-          period = 60
-          metrics = [
-            ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", aws_lb.backend.arn_suffix]
-          ]
+          title   = "Czas odpowiedzi backendu (s)"
+          region  = var.aws_region
+          stat    = "Average"
+          period  = 60
+          metrics = [concat(["AWS/ApplicationELB", "TargetResponseTime"], local.backend_tg_dims)]
         }
       },
       {
@@ -101,13 +105,30 @@ resource "aws_cloudwatch_dashboard" "main" {
         width  = 12
         height = 6
         properties = {
-          title  = "CPU / pamiec backendu (ECS)"
+          title  = "Backend: srednie CPU instancji (%)"
           region = var.aws_region
           stat   = "Average"
           period = 60
           metrics = [
-            ["AWS/ECS", "CPUUtilization", "ClusterName", aws_ecs_cluster.main.name, "ServiceName", aws_ecs_service.backend.name],
-            ["AWS/ECS", "MemoryUtilization", "ClusterName", aws_ecs_cluster.main.name, "ServiceName", aws_ecs_service.backend.name]
+            ["AWS/EC2", "CPUUtilization", "AutoScalingGroupName", aws_autoscaling_group.backend.name]
+          ]
+        }
+      },
+      {
+        type   = "metric"
+        x      = 12
+        y      = 6
+        width  = 12
+        height = 6
+        properties = {
+          title  = "Backend: liczba instancji (ASG) i zdrowe cele ALB"
+          region = var.aws_region
+          stat   = "Average"
+          period = 60
+          metrics = [
+            ["AWS/AutoScaling", "GroupDesiredCapacity", "AutoScalingGroupName", aws_autoscaling_group.backend.name],
+            ["AWS/AutoScaling", "GroupInServiceInstances", "AutoScalingGroupName", aws_autoscaling_group.backend.name],
+            concat(["AWS/ApplicationELB", "HealthyHostCount"], local.backend_tg_dims)
           ]
         }
       }

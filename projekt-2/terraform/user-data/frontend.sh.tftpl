@@ -1,0 +1,36 @@
+#!/bin/bash
+# Start instancji frontendu: Docker -> obraz z ECR -> kontener.
+# Przebieg mozna podejrzec na instancji w /var/log/user-data.log.
+set -euo pipefail
+exec > >(tee -a /var/log/user-data.log) 2>&1
+
+dnf install -y docker
+systemctl enable --now docker
+
+TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+INSTANCE_ID=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+
+# API_BASE_URL puste: przegladarka wola /api/... pod tym samym adresem (API Gateway), bez CORS
+install -d -m 700 /etc/zrcwaw
+cat > /etc/zrcwaw/frontend.env <<ENV
+PORT=3000
+API_BASE_URL=
+AUTH_MODE=cognito
+COGNITO_USER_POOL_ID=${user_pool_id}
+COGNITO_CLIENT_ID=${client_id}
+COGNITO_REGION=${region}
+ENV
+
+until aws ecr get-login-password --region ${region} | docker login --username AWS --password-stdin ${registry} \
+  && docker pull ${image}; do
+  echo "Obraz ${image} niedostepny - ponowna proba za 20 s"
+  sleep 20
+done
+
+docker run -d --name frontend --restart unless-stopped -p 3000:3000 \
+  --env-file /etc/zrcwaw/frontend.env \
+  --log-driver awslogs \
+  --log-opt awslogs-region=${region} \
+  --log-opt awslogs-group=${log_group} \
+  --log-opt awslogs-stream=$INSTANCE_ID \
+  ${image}

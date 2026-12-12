@@ -3,12 +3,12 @@
 # Backend wymaga tokenu Cognito, wiec skrypt najpierw loguje podanego uzytkownika przez AWS CLI
 # (flow USER_PASSWORD_AUTH - wlaczony w 14-cognito.tf wlasnie na potrzeby testow).
 #
-# Uruchom z katalogu projekt-1/terraform, przy dzialajacej infrastrukturze (po apply + push-images):
+# Uruchom z katalogu projekt-2/terraform, przy dzialajacej infrastrukturze (po apply + push-images):
 #   .\slow-test.ps1 -Email twoj@mail.pl -Password TwojeHaslo
 #   .\slow-test.ps1 -Email twoj@mail.pl -Password TwojeHaslo -Count 20
 
 #   Infrastruktura utworzona recznie (punkt 13, bez outputow Terraforma):
-#   .\slow-test.ps1 -Email ... -Password ... -BackendUrl http://<dns-alb-backendu> -ClientId <id klienta Cognito>
+#   .\slow-test.ps1 -Email ... -Password ... -BackendUrl <adres API Gateway> -ClientId <id klienta Cognito>
 
 param(
     [Parameter(Mandatory = $true)] [string]$Email,
@@ -20,7 +20,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$backendUrl = if ($BackendUrl) { $BackendUrl.TrimEnd("/") } else { terraform output -raw backend_url }
+$backendUrl = if ($BackendUrl) { $BackendUrl.TrimEnd("/") } else { terraform output -raw app_url }
 $clientId   = if ($ClientId)   { $ClientId }                else { terraform output -raw cognito_client_id }
 
 Write-Host "Logowanie $Email do Cognito (klient $clientId)..."

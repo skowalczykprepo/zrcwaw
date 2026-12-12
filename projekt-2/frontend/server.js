@@ -23,7 +23,8 @@ function readCognitoFile() {
 function buildConfig() {
   const fromFile = readCognitoFile();
   return {
-    API_BASE_URL: process.env.API_BASE_URL || 'http://localhost:8080',
+    // pusty napis = API pod tym samym adresem co frontend (w AWS: jeden adres API Gateway, sciezki /api/*)
+    API_BASE_URL: process.env.API_BASE_URL ?? 'http://localhost:8080',
     // none = nick (dev bez Dockera); cognito = rejestracja/logowanie (AWS Cognito lub lokalny emulator)
     AUTH_MODE: process.env.AUTH_MODE || 'none',
     COGNITO_USER_POOL_ID: process.env.COGNITO_USER_POOL_ID || fromFile.COGNITO_USER_POOL_ID || '',
@@ -53,5 +54,5 @@ app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 
 app.listen(PORT, () => {
   const c = buildConfig();
-  console.log(`Frontend listening on port ${PORT}, API_BASE_URL=${c.API_BASE_URL}, AUTH_MODE=${c.AUTH_MODE}, COGNITO_ENDPOINT=${c.COGNITO_ENDPOINT || '(aws)'}`);
+  console.log(`Frontend listening on port ${PORT}, API_BASE_URL=${c.API_BASE_URL || '(ten sam adres)'}, AUTH_MODE=${c.AUTH_MODE}, COGNITO_ENDPOINT=${c.COGNITO_ENDPOINT || '(aws)'}`);
 });

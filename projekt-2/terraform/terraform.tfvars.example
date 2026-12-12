@@ -1,9 +1,15 @@
 # Skopiuj ten plik jako terraform.tfvars (jest w .gitignore) i uzupelnij wartosci.
+# Haslo do bazy nie jest juz potrzebne - generuje je Terraform i zapisuje w Secrets Manager.
 
-db_password = "jakieshaslo"
 alert_email = "adres@email.com"
 
 # opcjonalnie:
-# aws_region   = "us-east-1"
-# project_name = "zrcwaw-chat"
-# image_tag    = "latest"
+# aws_region                 = "us-east-1"
+# project_name               = "zrcwaw-chat"
+# image_tag                  = "latest"
+# instance_type              = "t3.micro"
+# backend_min_size           = 2
+# backend_max_size           = 4
+# backend_cpu_target         = 50
+# api_throttling_rate_limit  = 20
+# api_throttling_burst_limit = 40

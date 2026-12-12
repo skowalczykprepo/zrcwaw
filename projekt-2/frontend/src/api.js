@@ -1,7 +1,8 @@
 // Cienka warstwa nad fetch - wszystkie wywolania backendu w jednym miejscu.
 import { authHeaders } from './auth.js';
 
-export const API_BASE_URL = (window.APP_CONFIG && window.APP_CONFIG.API_BASE_URL) || 'http://localhost:8080';
+// pusty napis = zapytania wzgledne (/api/...) do tego samego adresu, z ktorego zaladowano frontend
+export const API_BASE_URL = (window.APP_CONFIG || {}).API_BASE_URL ?? 'http://localhost:8080';
 
 async function request(path, options = {}) {
   const headers = { ...(await authHeaders()), ...(options.headers || {}) };
@@ -9,7 +10,7 @@ async function request(path, options = {}) {
   if (response.status === 401) {
     // Spring podaje powod w WWW-Authenticate: Bearer error="invalid_token", error_description="..."
     const reason = /error_description="([^"]*)"/.exec(response.headers.get('WWW-Authenticate') || '');
-    throw new Error(reason ? `Token odrzucony przez backend: ${reason[1]}` : 'Brak ważnej sesji – zaloguj się ponownie.');
+    throw new Error(reason ? `Token odrzucony: ${reason[1]}` : 'Brak ważnej sesji – zaloguj się ponownie.');
   }
   if (!response.ok) {
     const text = await response.text().catch(() => '');

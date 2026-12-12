@@ -1,5 +1,6 @@
 # Buduje obrazy backendu i frontendu i wypycha je do ECR.
-# Uruchom z katalogu projekt-1/terraform po `terraform apply` (repozytoria ECR musza istniec).
+# Uruchom z katalogu projekt-2/terraform, gdy repozytoria ECR juz istnieja
+# (pierwszy raz: terraform apply -target=aws_ecr_repository.backend -target=aws_ecr_repository.frontend).
 #   .\push-images.ps1            -> tag "latest"
 #   .\push-images.ps1 -Tag v2    -> inny tag (wtedy ustaw image_tag = "v2" w terraform.tfvars)
 
@@ -44,6 +45,6 @@ foreach ($module in @("backend", "frontend")) {
 }
 
 Write-Host ""
-Write-Host "Gotowe. Jesli serwisy ECS juz dzialaja, wymus nowe wdrozenie:"
-Write-Host "  aws ecs update-service --cluster zrcwaw-chat-cluster --service zrcwaw-chat-backend  --force-new-deployment"
-Write-Host "  aws ecs update-service --cluster zrcwaw-chat-cluster --service zrcwaw-chat-frontend --force-new-deployment"
+Write-Host "Gotowe. Jesli instancje EC2 juz dzialaja na starszym obrazie, wymien je na nowe (po kolei, bez przerwy):"
+Write-Host "  aws autoscaling start-instance-refresh --auto-scaling-group-name zrcwaw-chat-backend"
+Write-Host "  aws autoscaling start-instance-refresh --auto-scaling-group-name zrcwaw-chat-frontend"

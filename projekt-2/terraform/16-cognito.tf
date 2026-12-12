@@ -1,4 +1,4 @@
-# Uwierzytelnianie uzytkownikow - Amazon Cognito (punkt 6).
+# Uwierzytelnianie uzytkownikow - Amazon Cognito. Tokeny tej puli sprawdza autoryzator API Gateway i backend.
 
 resource "aws_cognito_user_pool" "users" {
   name = "${var.project_name}-users"
