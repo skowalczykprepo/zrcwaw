@@ -1,8 +1,10 @@
 # Projekt 2 – czat w architekturze EC2 + API Gateway + przetwarzanie plików
 
-Rozwinięcie aplikacji z Projektu 1. Stan: **etap 1** – nowy szkielet (własny VPC, EC2 + Auto Scaling,
-wewnętrzny ALB, API Gateway z VPC Link, autoryzacja Cognito, throttling, hasło do bazy w Secrets Manager).
-Kolejne etapy (przetwarzanie plików: EventBridge, SQS, Step Functions, Textract, Rekognition, Glue, Athena) w przygotowaniu.
+Rozwinięcie aplikacji z Projektu 1. Stan:
+- **etap 1** – nowy szkielet (własny VPC, EC2 + Auto Scaling, wewnętrzny ALB, API Gateway z VPC Link, autoryzacja Cognito, throttling, hasło do bazy w Secrets Manager),
+- **etap 2** – pliki do przetwarzania: panel „Moje pliki” (PDF, JPG, PNG, CSV), bucket wejściowy (KMS) i wynikowy, statusy w DynamoDB.
+
+Kolejne etapy (EventBridge, SQS, Step Functions, Textract, Rekognition, Glue, Athena) w przygotowaniu.
 
 ## Architektura
 
@@ -32,6 +34,10 @@ każdy ma własny `Dockerfile` i może być hostowany osobno (w AWS: osobne grup
 | POST | `/api/messages/{id}/like` | przełącznik polubienia – 1 na użytkownika; drugi raz cofa (tabela `message_likes`, unikalny indeks) |
 | POST | `/api/files` | przesłanie pliku multimedialnego (`multipart/form-data`, pole `file`, max 10 MB) |
 | GET | `/api/files/{id}` | pobranie pliku (publiczny – `<img src>` nie wysyła nagłówka; id to losowy UUID) |
+| POST | `/api/documents` | plik do automatycznego przetwarzania (`multipart/form-data`, pole `file`): tylko PDF, JPG, PNG, CSV do 10 MB; typ sprawdzany po rozszerzeniu **i** po zawartości pliku |
+| GET | `/api/documents` | moje pliki do przetwarzania ze statusem (`UPLOADED` → `PROCESSING` → `DONE`/`FAILED`) |
+| GET | `/api/documents/{id}` | jeden plik |
+| GET | `/api/documents/{id}/result` | wynik przetwarzania (JSON) – dostępny po zakończeniu przetwarzania |
 | POST | `/api/test/cpu-load?seconds=300` | test skalowania: obciąża CPU instancji, która obsłużyła zapytanie (max 600 s) |
 | GET | `/actuator/health` | health check (dla load balancera) |
 
@@ -64,6 +70,10 @@ Cała konfiguracja przez zmienne środowiskowe (wartości domyślne pasują do `
 | `FILE_STORAGE_DIR` | `./data/files` | katalog na pliki przy `local` |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:3000` | adresy frontendu (po przecinku) |
 | `SERVER_PORT` | `8080` | port |
+| `PROCESSING_ENABLED` | `false` | `true` włącza `/api/documents` (w przeciwnym razie 503) |
+| `PROCESSING_INPUT_BUCKET` / `PROCESSING_RESULTS_BUCKET` | – | buckety plików do przetwarzania i wyników |
+| `PROCESSING_TABLE` | – | tabela DynamoDB ze statusami plików |
+| `AWS_DYNAMODB_ENDPOINT` | – | puste = AWS; adres = DynamoDB Local (docker-compose) |
 | `INSTANCE_ID` | nazwa hosta | wartość nagłówka `X-Instance-Id` (w AWS ustawiana przez user data instancji) |
 
 ### Frontend

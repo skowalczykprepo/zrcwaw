@@ -1,0 +1,74 @@
+ETAP 0 - test uslug AWS | 2026-12-12 15:04 | region us-east-1 | prefiks zrcwaw-e0-49006 | czas 6.6 min
+OK: 28, BLAD: 1, POMINIETO: 0
+
+[OK] Srodowisko: AWS CLI i tozsamosc (1 s)
+    aws-cli/2.38.5 Python/3.14.8 Windows/11 exe/AMD64 | konto 085178122012 | arn:aws:sts::085178122012:assumed-role/voclabs/user5572087=Stanis__aw_Kowalczyk | region us-east-1
+[OK] IAM: LabRole, zaufane uslugi, LabInstanceProfile (2 s)
+    LabRole ufa: apigateway.amazonaws.com, application-autoscaling.amazonaws.com, athena.amazonaws.com, autoscaling.amazonaws.com, backup.amazonaws.com, batch.amazonaws.com, cloudformation.amazonaws.com, cloudtrail.amazonaws.com, codecommit.amazonaws.com, codedeploy.amazonaws.com, codewhisperer.amazonaws.com, cognito-idp.amazonaws.com, credentials.iot.amazonaws.com, databrew.amazonaws.com, deepracer.amazonaws.com, dynamodb.amazonaws.com, ec2.amazonaws.com, ec2.application-autoscaling.amazonaws.com, ecs.amazonaws.com, ecs-tasks.amazonaws.com, eks.amazonaws.com, eks-fargate-pods.amazonaws.com, elasticbeanstalk.amazonaws.com, elasticfilesystem.amazonaws.com, elasticloadbalancing.amazonaws.com, elasticmapreduce.amazonaws.com, events.amazonaws.com, firehose.amazonaws.com, forecast.amazonaws.com, glue.amazonaws.com, iot.amazonaws.com, iotanalytics.amazonaws.com, iotevents.amazonaws.com, kinesis.amazonaws.com, kinesisanalytics.amazonaws.com, kms.amazonaws.com, lambda.amazonaws.com, logs.amazonaws.com, pipes.amazonaws.com, rds.amazonaws.com, redshift.amazonaws.com, rekognition.amazonaws.com, resource-groups.amazonaws.com, s3.amazonaws.com, sagemaker.amazonaws.com, scheduler.amazonaws.com, secretsmanager.amazonaws.com, servicecatalog.amazonaws.com, sns.amazonaws.com, sqs.amazonaws.com, ssm.amazonaws.com, states.amazonaws.com | z potrzebnych brakuje: nic | LabInstanceProfile -> LabRole
+[OK] VPC: domyslny VPC, podsieci, grupa bezpieczenstwa (4 s)
+    VPC vpc-0181e4e8f5f9cdfc4, podsieci subnet-00d82357e3af295fa, subnet-0502af4a8dac554af, SG sg-00671c3bed47b0cdd
+[OK] API Gateway: VPC Link (start) (2 s)
+    VPC Link 93usnd w trakcie tworzenia, wynik pod koniec
+[OK] NAT Gateway (start) (4 s)
+    NAT nat-0f54f8936fba94491 w trakcie tworzenia, wynik pod koniec
+[OK] EC2: Launch Template + Auto Scaling Group z LabInstanceProfile (start) (6 s)
+    AMI ami-077b05da33b42e8ba (SSM), ASG i polityka skalowania CPU 50% utworzone, instancja sprawdzana pod koniec
+[OK] VPC: wlasna siec (VPC, podsiec, internet gateway) (5 s)
+    VPC vpc-0234d3568332cd65a, podsiec subnet-0bd36294248a7f0a6, IGW igw-0b3edf76f07bf087c
+[OK] KMS: klucz + alias (2 s)
+    klucz 19be674f-0b74-4728-b76a-56eb5b55c0fd, alias alias/zrcwaw-e0-49006
+[OK] Secrets Manager: sekret szyfrowany kluczem KMS (2 s)
+    zapis i odczyt dzialaja, szyfrowanie naszym kluczem KMS
+[OK] S3: buckety wejsciowy i wynikowy (wersjonowanie, blokada publiczna, lifecycle, KMS, EventBridge) (13 s)
+    zrcwaw-e0-49006-wejscie (SSE-KMS, zdarzenia do EventBridge), zrcwaw-e0-49006-wyniki; wersjonowanie: Enabled
+[OK] S3: wgranie plikow testowych (8 s)
+    4 pliki w buckecie wejsciowym (szyfrowanie: aws:kms), CSV i skrypt ETL w wynikowym
+[OK] Glue: crawler + zadanie ETL Python shell (start) (10 s)
+    crawler i zadanie uruchomione, wynik pod koniec
+[OK] DynamoDB: tabela statusow plikow (24 s)
+    zapis i odczyt dzialaja (status=UPLOADED)
+[OK] SQS: kolejka + DLQ, test przekierowania do DLQ (17 s)
+    visibility 60 s, retencja 4 dni, wiadomosc po 3 nieudanych odbiorach trafila do DLQ
+[OK] EventBridge: zdarzenie S3 -> regula z filtrem .pdf -> SQS (29 s)
+    zdarzenie eb-test.pdf dotarlo do SQS, eb-test.txt odfiltrowany
+[OK] SNS: temat + subskrypcja SQS z filter policy (tylko FAILED) (29 s)
+    dotarlo tylko powiadomienie FAILED, DONE odfiltrowane
+[OK] Rekognition: DetectLabels (JPG) i DetectText (PNG) (4 s)
+    [z bucketu szyfrowanego KMS] etykiety: Outdoors 98%, Nature 95%, Neighborhood 91%, Tennis Ball 89%, Countryside 83% | tekst z PNG: ZRCWAW - etap 0 | Test Rekognition i Textract | Data: 2026-12-09
+[OK] Textract: DetectDocumentText (PDF jednostronicowy) (2 s)
+    [z bucketu szyfrowanego KMS] 9 linii, np.: FAKTURA TESTOWA NR 1/12/2026 | Sprzedawca: ZRCWAW Sp. Z 0.0. | Nabywca: Jan Testowy
+[OK] Step Functions: maszyna stanow z LabRole, zapis do DynamoDB bez Lambdy (5 s)
+    wykonanie SUCCEEDED, wpis test-1 = DONE w DynamoDB
+[OK] Step Functions: Parallel (Rekognition + Textract) i zapis wyniku JSON do S3 (8 s)
+    wykonanie SUCCEEDED, wynik wyniki/sfn-test.json (108 B)
+[OK] EventBridge Pipes: SQS -> Step Functions (25 s)
+    wiadomosc wyslana do SQS uruchomila Step Functions przez pipe
+[BLAD] API Gateway: HTTP API + autoryzator JWT (Cognito) + throttling (2 s)
+    aws apigatewayv2 create-authorizer: aws.exe : 
+At C:\Users\Stahuu\Desktop\_\studia\sem_2\chmury\zrcwaw\projekt-2\etap-0\etap0-test-uslug.ps1:38 char:12
++     $out = & $AwsExe @args --output json 2> $errFile
++            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+aws: [ERROR]: An error occurred (BadRequestException) when calling the CreateAuthorizer operation: Caught exception 
+when connecting to https://cognito-idp.us-east-1.amazonaws.com/us-east-1_EtapZero/.well-known/openid-configuration for 
+issuer https://cognito-idp.us-east-1.amazonaws.com/us-east-1_EtapZero. Please try again later. Error: Invalid issuer: 
+https://cognito-idp.us-east-1.amazonaws.com/us-east-1_EtapZero. Issuer must have a valid discovery endpoint ended with 
+'/.well-known/openid-configuration'
+[OK] API Gateway: VPC Link (wynik) (1 s)
+    VPC Link AVAILABLE
+[OK] NAT Gateway (wynik) (1 s)
+    NAT dostepny, publiczny IP 32.193.119.6
+[OK] EC2: instancja uruchomiona przez ASG (wynik) (2 s)
+    instancja i-0eaa2ca51121e6bc9 (t3.micro, us-east-1a) z profilem arn:aws:iam::085178122012:instance-profile/LabInstanceProfile
+[OK] Glue: crawler i Data Catalog (wynik) (2 s)
+    tabela e0_csv (id:bigint, produkt:string, kategoria:string, cena:double, ilosc:bigint, data:string)
+[OK] Glue: zadanie ETL CSV -> JSON (wynik) (2 s)
+    SUCCEEDED (czas wykonania 15 s), wynik json/test.json (1242 B)
+[OK] Athena: zapytanie SQL na tabeli z crawlera (8 s)
+    wynik: elektronika/4/15433.98; meble/3/5833.0; spozywcze/3/1894.5
+[OK] CloudTrail: trail do dedykowanego bucketu + historia zdarzen (10 s)
+    trail loguje: True | wczesniejsze traile w koncie: brak | CreateBucket naszego bucketu widoczne w historii, wykonal: user5572087=Stanis__aw_Kowalczyk o 2026-12-12T14:58:03+01:00
+
+Sprzatanie: wszystkie zasoby testowe usuniete (klucz KMS czeka 7 dni na usuniecie - tak dziala KMS).

@@ -46,5 +46,20 @@ export const api = {
   },
 
   // GET /api/files/{id} - adres do pobrania pliku (publiczny, id = losowy UUID)
-  fileUrl: (id) => `${API_BASE_URL}/api/files/${id}`
+  fileUrl: (id) => `${API_BASE_URL}/api/files/${id}`,
+
+  // ---------- Projekt 2: pliki do automatycznego przetwarzania ----------
+
+  // GET /api/documents - moje pliki ze statusem przetwarzania
+  listDocuments: () => request('/api/documents'),
+
+  // POST /api/documents - wyslanie pliku PDF/JPG/PNG/CSV (multipart)
+  uploadDocument: (file) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request('/api/documents', { method: 'POST', body: form });
+  },
+
+  // GET /api/documents/{id}/result - wynik przetwarzania (JSON)
+  getDocumentResult: (id) => request(`/api/documents/${id}/result`)
 };

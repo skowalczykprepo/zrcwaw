@@ -26,6 +26,10 @@ COGNITO_CLIENT_ID=${client_id}
 FILE_STORAGE_TYPE=s3
 AWS_S3_BUCKET=${media_bucket}
 CORS_ALLOWED_ORIGINS=${allowed_origin}
+PROCESSING_ENABLED=true
+PROCESSING_INPUT_BUCKET=${input_bucket}
+PROCESSING_RESULTS_BUCKET=${results_bucket}
+PROCESSING_TABLE=${files_table}
 ENV
 chmod 600 /etc/zrcwaw/backend.env
 

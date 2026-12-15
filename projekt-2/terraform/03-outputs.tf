@@ -41,6 +41,25 @@ output "db_secret_arn" {
   value       = aws_secretsmanager_secret.db.arn
 }
 
+output "input_bucket" {
+  description = "Bucket wejsciowy plikow do przetwarzania (KMS, wersjonowanie, zdarzenia do EventBridge)"
+  value       = data.aws_s3_bucket.input.bucket
+}
+
+output "results_bucket" {
+  description = "Bucket na wyniki przetwarzania"
+  value       = data.aws_s3_bucket.results.bucket
+}
+
+output "files_table" {
+  description = "Tabela DynamoDB ze statusami plikow"
+  value       = aws_dynamodb_table.files.name
+}
+
+output "kms_key_arn" {
+  value = aws_kms_key.main.arn
+}
+
 output "cognito_user_pool_id" {
   value = aws_cognito_user_pool.users.id
 }

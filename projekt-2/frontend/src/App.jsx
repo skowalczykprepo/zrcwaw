@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { AUTH_MODE, currentEmail, getNick, setNick, signOut } from './auth.js';
 import AuthScreen from './AuthScreen.jsx';
+import Documents from './Documents.jsx';
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -21,7 +22,7 @@ export default function App() {
       return <AuthScreen onSignedIn={() => currentEmail().then((email) => setCognitoUser(email || false))} />;
     }
     return (
-      <Chat
+      <Layout
         username={cognitoUser}
         onLogout={() => {
           signOut();
@@ -31,7 +32,29 @@ export default function App() {
     );
   }
 
-  return <Chat />;
+  return <Layout />;
+}
+
+/** Zakladki: czat (Projekt 1) i pliki do automatycznego przetwarzania (Projekt 2). */
+function Layout({ username, onLogout }) {
+  const [tab, setTab] = useState('chat');
+  return (
+    <>
+      <nav className="tabs">
+        <button type="button" className={tab === 'chat' ? 'active' : ''} onClick={() => setTab('chat')}>
+          Czat
+        </button>
+        <button type="button" className={tab === 'documents' ? 'active' : ''} onClick={() => setTab('documents')}>
+          Moje pliki
+        </button>
+      </nav>
+      {/* czat zostaje zamontowany (ukryty), zeby nie tracic wiadomosci i odpytywania przy przelaczaniu */}
+      <div hidden={tab !== 'chat'}>
+        <Chat username={username} onLogout={onLogout} />
+      </div>
+      {tab === 'documents' && <Documents />}
+    </>
+  );
 }
 
 /** Wlasciwy czat. W trybie none ma edytowalny nick; w trybie cognito dostaje username i przycisk wylogowania. */

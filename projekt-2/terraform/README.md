@@ -1,6 +1,8 @@
 # Terraform – Projekt 2
 
-Stan: **etap 1** – nowy szkielet (punkty 2 i 3 w całości, punkt 11 częściowo: Secrets Manager).
+Stan:
+- **etap 1** – nowy szkielet (punkty 2 i 3 w całości, punkt 11 częściowo: Secrets Manager),
+- **etap 2** – pliki do przetwarzania (punkt 4 w całości, punkt 8: DynamoDB, punkt 11: KMS).
 
 ```
 Internet
@@ -44,8 +46,13 @@ Numeracja jak w Projekcie 1: `0x` – konfiguracja, `1x`/`2x` – zasoby, mniej 
 | `19-api-gateway.tf` | HTTP API, VPC Link, integracje z listenerami ALB, autoryzator JWT (Cognito), trasy, throttling, logi dostępowe | 3 |
 | `20-cloudwatch.tf` | SNS + alarmy (czas odpowiedzi, 5xx) i dashboard: API Gateway, ALB, CPU i liczba instancji backendu | – |
 | `21-lambda.tf` | Lambda po wgraniu pliku do bucketu czatu (z P1) | – |
+| `22-kms.tf` | własny klucz KMS (`alias/zrcwaw-chat`), usuwany z 7-dniowym oknem | 11 |
+| `23-processing-buckets.tf` | bucket wejściowy (SSE-KMS, zdarzenia do EventBridge) i wynikowy (SSE-S3): wersjonowanie, blokada publiczna, lifecycle | 4 |
+| `24-dynamodb.tf` | tabela `zrcwaw-chat-files`: klucz `userId` + `fileId`, status i opis plików | 8 |
+| `scripts/s3-bucket.ps1` | tworzenie bucketów i usuwanie ich **razem ze wszystkimi wersjami** (wywołuje Terraform) | 4 |
 | `push-images.ps1` | budowa i wypchnięcie obrazów do ECR | – |
-| `verify-etap1.ps1` | weryfikacja etapu 1 (routing, autoryzacja, rozkład ruchu, throttling, izolacja, skalowanie) | 2, 3 |
+| `verify-etap1.ps1` | weryfikacja etapu 1 (routing, autoryzacja, pliki czatu, rozkład ruchu, throttling, izolacja, skalowanie) | 2, 3 |
+| `verify-etap2.ps1` | weryfikacja etapu 2 (konfiguracja bucketów, upload 4 typów, walidacja, izolacja użytkowników, DynamoDB, KMS, wersjonowanie) | 4, 8, 11 |
 | `slow-test.ps1` | test alarmu czasu odpowiedzi (z P1, teraz przez API Gateway) | – |
 
 ### Najważniejsze decyzje
@@ -89,6 +96,7 @@ Wszystkie polecenia w PowerShellu, w katalogu `projekt-2/terraform`.
    ```powershell
    .\verify-etap1.ps1
    .\verify-etap1.ps1 -ScaleTest   # dodatkowo skalowanie (do ~15 min)
+   .\verify-etap2.ps1
    ```
 8. **Aplikacja w przeglądarce**: `terraform output app_url` – rejestracja, logowanie, czat jak w P1.
 9. **Sprzątanie**: `terraform destroy` (ok. 10–15 min).

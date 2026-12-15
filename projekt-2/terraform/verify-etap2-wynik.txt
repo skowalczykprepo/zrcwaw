@@ -1,0 +1,23 @@
+WERYFIKACJA ETAPU 2 | 2026-12-12 20:00 | czas 0.6 min
+OK: 10, BLAD: 0, POMINIETO: 0
+
+[OK] Outputy Terraforma i dostep do AWS (1 s)
+    aplikacja https://p6mxs9m5rf.execute-api.us-east-1.amazonaws.com | buckety zrcwaw-chat-input-085178122012, zrcwaw-chat-results-085178122012 | tabela zrcwaw-chat-files
+[OK] Buckety: wersjonowanie, blokada publiczna, szyfrowanie, lifecycle, EventBridge (9 s)
+    zrcwaw-chat-input-085178122012 [wersjonowanie, blokada publiczna, szyfrowanie aws:kms, reguly lifecycle: stare-wersje, archiwizacja-uploadow] | zrcwaw-chat-results-085178122012 [wersjonowanie, blokada publiczna, szyfrowanie AES256, reguly lifecycle: stare-wersje, archiwizacja-wynikow] | wejsciowy wysyla zdarzenia do EventBridge
+[OK] Cognito: dwoch tymczasowych uzytkownikow (8 s)
+    etap2-a-4238@example.com (sub 94387418-50a1-70dd-b85a-659a83b621c6), etap2-b-1416@example.com - zostana usunieci na koncu
+[OK] Upload 4 typow plikow przez aplikacje (PDF, JPG, PNG, CSV) (2 s)
+    wyslane: test.pdf -> PDF, UPLOADED | test.jpg -> JPG, UPLOADED | test.png -> PNG, UPLOADED | test.csv -> CSV, UPLOADED
+[OK] Walidacja: niedozwolony typ i falszywe rozszerzenie (1 s)
+    notatka.txt -> 415 (nieobslugiwany typ) | tekst nazwany faktura.pdf -> 415 (zawartosc nie pasuje do rozszerzenia)
+[OK] Lista 'Moje pliki' i izolacja uzytkownikow (1 s)
+    A widzi swoje 4 pliki | B widzi 0 | B pytajacy o plik A -> 404 | bez tokena -> 401
+[OK] DynamoDB: wpisy plikow (1 s)
+    4 wpisy (klucz userId=94387418-50a1-70dd-b85a-659a83b621c6 + fileId); przyklad: fileName=test.jpg, fileType=JPG, status=UPLOADED, inputKey=uploads/94387418-50a1-70dd-b85a-659a83b621c6/4a20a2ee-af24-4569-bedb-6e569b2b00dc.jpg
+[OK] S3: pliki w buckecie wejsciowym zaszyfrowane kluczem KMS (4 s)
+    4 obiekty pod uploads/<userId>/<fileId>.<rozszerzenie> (.jpg, .png, .csv, .pdf), kazdy SSE-KMS naszym kluczem
+[OK] Wersjonowanie: dwa zapisy tego samego klucza = dwie wersje (5 s)
+    2 wersje obiektu verify/wersjonowanie-1324414535.txt (potem obie usuniete)
+[OK] Wynik przetwarzania: jeszcze niedostepny (przetwarzanie od etapu 4) (0 s)
+    GET /api/documents/{id}/result -> 404 (status pliku: UPLOADED, czeka na etap 3-4)

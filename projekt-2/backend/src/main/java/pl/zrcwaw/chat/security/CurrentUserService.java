@@ -39,6 +39,19 @@ public class CurrentUserService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "missing user identity (X-Username header)"));
     }
 
+    /**
+     * Staly identyfikator uzytkownika (klucz w DynamoDB, fragment klucza S3).
+     * Tryb cognito: claim "sub" (UUID z Cognito - nie ujawnia e-maila w nazwach obiektow i logach);
+     * tryb none: nick z naglowka X-Username.
+     */
+    public String requireUserId(HttpServletRequest request) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth instanceof JwtAuthenticationToken jwtAuth && jwtAuth.getToken().getSubject() != null) {
+            return jwtAuth.getToken().getSubject();
+        }
+        return requireUsername(request);
+    }
+
     private static String usernameFromToken(Jwt jwt) {
         String email = jwt.getClaimAsString("email");          // ID token
         if (email != null && !email.isBlank()) {

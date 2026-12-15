@@ -1,0 +1,9 @@
+ETAP 0 - test uslug AWS | 2026-12-12 15:17 | region us-east-1 | prefiks zrcwaw-e0-32196 | czas 0.5 min
+OK: 2, BLAD: 0, POMINIETO: 0
+
+[OK] Srodowisko: AWS CLI i tozsamosc (1 s)
+    aws-cli/2.38.5 Python/3.14.8 Windows/11 exe/AMD64 | konto 085178122012 | arn:aws:sts::085178122012:assumed-role/voclabs/user5572087=Stanis__aw_Kowalczyk | region us-east-1
+[OK] API Gateway: HTTP API + autoryzator JWT (Cognito) + throttling (24 s)
+    publiczna: HTTP 404 | chroniona bez tokena: HTTP 401 | z tokenem Cognito: HTTP 200 | throttling (1/s, burst 2): 10 z 15 szybkich zapytan odrzuconych kodem 429
+
+Sprzatanie: wszystkie zasoby testowe usuniete.

@@ -58,6 +58,9 @@ resource "aws_launch_template" "backend" {
     client_id      = aws_cognito_user_pool_client.frontend.id
     media_bucket   = data.aws_s3_bucket.media.bucket
     allowed_origin = local.app_url
+    input_bucket   = data.aws_s3_bucket.input.bucket
+    results_bucket = data.aws_s3_bucket.results.bucket
+    files_table    = aws_dynamodb_table.files.name
   }), "\r", ""))
 
   tag_specifications {

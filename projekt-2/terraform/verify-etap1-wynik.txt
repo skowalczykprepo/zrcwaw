@@ -1,0 +1,23 @@
+WERYFIKACJA ETAPU 1 | 2026-12-12 19:48 | czas 0.7 min
+OK: 10, BLAD: 0, POMINIETO: 0
+
+[OK] Outputy Terraforma i dostep do AWS (2 s)
+    konto 085178122012 | aplikacja: https://p6mxs9m5rf.execute-api.us-east-1.amazonaws.com
+[OK] Cognito: tymczasowy uzytkownik testowy i token (4 s)
+    uzytkownik etap1-test-7287@example.com zalogowany (zostanie usuniety na koncu)
+[OK] Routing: frontend pod adresem API Gateway (1 s)
+    GET / -> HTTP 200 (strona React z instancji frontendu), config.js -> API pod tym samym adresem
+[OK] Autoryzacja Cognito na API Gateway (1 s)
+    bez tokena: 401 (odrzucone przez API Gateway, nie dotarlo do backendu) | falszywy token: 401 | token Cognito: 200 z instancji i-06a940e9fbf05e6f9 (backend polaczyl sie z baza haslem z Secrets Manager)
+[OK] Pliki: upload z tokenem (S3), pobranie bez tokena (2 s)
+    upload z tokenem: 201 (plik 61146062-eb78-40bc-8ca5-54c5951570d5 w S3) | pobranie bez tokena: 200, 30804 B zgodne z oryginalem | nieistniejacy plik: HTTP 404 od backendu
+[OK] Rozklad ruchu na instancje backendu (ALB + ASG) (12 s)
+    30 zapytan rozlozonych na 2 instancje: i-04094faf917836db9: 16, i-06a940e9fbf05e6f9: 14
+[OK] Health checki ALB (target groups) (4 s)
+    zrcwaw-chat-backend (port 8080, /actuator/health): 2/2 zdrowe | zrcwaw-chat-frontend (port 3000, /health): 1/1 zdrowe
+[OK] Throttling API Gateway (100 rownoczesnych zapytan) (6 s)
+    przepuszczone: 84, odrzucone kodem 429: 16
+[OK] Izolacja: brak dostepu z internetu do ALB, EC2 i RDS (9 s)
+    ALB internal (DNS -> 10.0.11.187, 10.0.10.83), 3 instancji EC2 bez publicznego IP, RDS niepubliczny, zadna grupa bezpieczenstwa nie przyjmuje ruchu z 0.0.0.0/0
+[OK] Secrets Manager: haslo do bazy (1 s)
+    sekret zrcwaw-chat/db istnieje (utworzony 2026-12-12T19:37:21.015000+01:00); haslo nie wystepuje w terraform.tfvars ani w Launch Template - backend odczytuje je przy starcie
